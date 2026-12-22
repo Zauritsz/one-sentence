@@ -12,7 +12,7 @@ async function next() {
     const old = a.v ? { plan: a.plan, html: html(a.id, a.v) } : null, r = await run(j.text, { old, signal: j.stop.signal, tell: s => { if (s.step) { L.step = s.step; L.chars = 0; L.log.push(s.step); } if (s.note) L.log.push(s.note); if (s.plan) L.plan = structuredClone(s.plan); if (s.results) L.results = s.results; if (s.chars) L.chars = s.chars; } });
     if (old && !r.ok && a.results.every(x => x.ok)) throw Error('The change did not pass its checks, so your app stays as it was. ' + r.results.filter(x => !x.ok).map(x => x.say).join('; '));
     const v = Math.max(0, ...a.versions.map(x => x.v)) + 1; put(path.join(dir(a.id), `v${v}.html`), r.html); put(path.join(dir(a.id), `v${v}.png`), r.shot);
-    Object.assign(a, { v, plan: r.plan, results: r.results, state: 'ready', error: '', seconds: r.seconds, t: Date.now() }); a.versions.push({ v, text: j.text, plan: r.plan, results: r.results, t: a.t });
+    Object.assign(a, { v, plan: r.plan, results: r.results, state: 'ready', error: '', unproven: !!r.unproven, seconds: r.seconds, t: Date.now() }); a.versions.push({ v, text: j.text, plan: r.plan, results: r.results, t: a.t });
   } catch (e) { a.state = a.v ? 'ready' : 'failed'; a.error = /fetch failed|ECONNREFUSED/.test(e.message + e.cause?.code) ? 'The model is not running on this computer. Start it and try again.' : e.name === 'AbortError' ? 'Stopped.' : e.message; }
   write(a); live.delete(a.id); busy = null; next();
 }
@@ -38,6 +38,6 @@ async function handle(q, r) {
   if (what === 'stop') { const i = queue.findIndex(j => j.id === id); if (i >= 0) { queue.splice(i, 1); live.delete(id); a.state = a.v ? 'ready' : 'failed'; a.error = 'Stopped.'; write(a); } else if (busy?.id === id) busy.stop.abort(); return send(200, {}); }
   if (live.has(id)) return no(409, 'Still working on this app.');
   if (what === 'change') { if (text.length < 4) return no(400, 'Say what should change.'); a.state = 'working'; a.error = ''; if (!a.v) a.text = text; write(a); add(id, text); return send(200, {}); }
-  if (what === 'version') { const x = a.versions.find(x => x.v === +b.v); if (!x) return no(404, 'not found'); Object.assign(a, { v: x.v, plan: x.plan, results: x.results, error: '' }); write(a); return send(200, {}); } no(404, 'not found');
+  if (what === 'version') { const x = a.versions.find(x => x.v === +b.v); if (!x) return no(404, 'not found'); Object.assign(a, { v: x.v, plan: x.plan, results: x.results, unproven: false, error: '' }); write(a); return send(200, {}); } no(404, 'not found');
 }
 for (const h of LISTEN) http.createServer((q, r) => handle(q, r).catch(e => { console.error(e); if (!r.headersSent) r.writeHead(500, { 'content-type': 'application/json' }); r.end('{"error":"Something went wrong in the program."}'); })).listen(PORT, h, () => console.log(`Open http://${h === '127.0.0.1' ? 'localhost' : h}:${PORT}`));

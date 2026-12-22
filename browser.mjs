@@ -13,17 +13,21 @@ const p=new Proxy(m,{get:(t,k)=>k==='length'?Object.keys(d).length:k in t?t[k]:d
 Object.defineProperty(window,'localStorage',{value:p});Object.defineProperty(window,'sessionStorage',{value:p})})()</script>`;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + s) : s + html;
 };
+/** "=2*(5+4)" -> 18. Digits and + - * / ( ) only; null for anything else. */
+export const work = s => { if (!/^=[\d.+\-*/() ]+$/.test(s)) return null; try { const v = Function('return ' + s.slice(1))(); return Number.isFinite(v) ? v : null; } catch { return null; } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // runs inside the page
 const act = async steps => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), norm = s => String(s).replace(/\s+/g, ' ').trim().toLowerCase(), plain = s => norm(s).replace(/(\d)[,. ](?=\d{3}(\D|$))/g, '$1').replace(/(\d),(\d)/g, '$1.$2'), q = s => { try { return [...document.querySelectorAll(s)]; } catch { return []; } };
+  const sum = s => /^=-?[\d.]+$/.test(s) ? Number(s.slice(1)) : null, nums = s => (plain(s).match(/-?\d+(\.\d+)?/g) || []).map(Number), has = (all, want) => { const v = sum(want); return v === null ? norm(all).includes(norm(want)) || plain(all).includes(plain(want)) : nums(all).some(n => Math.abs(Math.abs(n) - Math.abs(v)) < .0051); };
   const seen = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.opacity !== '0'; }, read = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) ? e.tagName === 'SELECT' ? e.selectedOptions[0]?.textContent ?? '' : e.value : e.innerText ?? e.textContent;
-  for (const [op, sel, want] of steps) {
+  const day = s => typeof s === 'string' ? s.replace(/\{today([+-]\d+)?\}/g, (_, n) => { const d = new Date(); d.setDate(d.getDate() + +(n || 0)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }) : s;
+  for (const [op, sel, raw] of steps) { const want = day(raw);
     if (op === 'wait') { await wait(Math.min(3000, +sel || 0)); continue; }
     if (['text', 'not', 'count', 'shown', 'hidden'].includes(op)) {
       let why; for (let t = 0; t < 12; t++) { const l = q(sel), v = l.filter(seen), all = l.map(read).join(' ');
         why = op === 'count' ? (v.length === +want ? '' : `${sel}: there are ${v.length}, should be ${want}`) : op === 'shown' ? (v.length ? '' : `${sel} is not visible`) : op === 'hidden' ? (v.length ? `${sel} is still visible` : '')
-          : op === 'not' ? (plain(all).includes(plain(want)) ? `${sel} still says "${want}"` : '') : !l.length ? `${sel} does not exist` : norm(all).includes(norm(want)) || plain(all).includes(plain(want)) ? '' : `${sel} says "${all.replace(/\s+/g, ' ').trim().slice(0, 120)}", should contain "${want}"`; if (!why) break; await wait(120); }
+          : op === 'not' ? (has(all, want) ? `${sel} still says "${want}"` : '') : !l.length ? `${sel} does not exist` : has(all, want) ? '' : `${sel} says "${all.replace(/\s+/g, ' ').trim().slice(0, 120)}", should contain "${sum(want) === null ? want : +sum(want).toFixed(2)}"`; if (!why) break; await wait(120); }
       if (why) return why; continue;
     }
     const e = q(sel).find(seen) || q(sel)[0]; if (!e) return `${sel} does not exist, so it cannot be used (${op})`; if (e.disabled) return `${sel} is switched off, so it cannot be used (${op})`; if (!seen(e) && !/^(checkbox|radio|file)$/.test(e.type)) return `${sel} is not visible, so it cannot be used (${op})`;
@@ -56,7 +60,7 @@ export async function open() {
     async test(page, checks) {
       html = page; errors = []; const out = []; await load({}); const l = await run(look), first = [...new Set(errors)];
       out.push({ say: 'opens without errors', ok: !first.length && l.text > 0, why: first.slice(0, 3).join('; ') || (l.text ? '' : 'the page is empty') }, { say: 'fits a phone screen', ok: !l.wide, why: l.wide && `${l.wide} is wider than the screen` });
-      for (const c of checks) { let why = ''; errors = []; try { await load({}); let part = []; for (const s of [...c.steps, null]) { if (s && s[0] !== 'reload') { part.push(s); continue; } if (part.length) why = await run(act, part); part = []; if (why || !s) break; await load(JSON.parse(await run(() => window.__store))); } } catch (e) { why = e.message; if (/hangs/.test(why)) { out.push({ say: c.say, ok: false, why }); break; } } const e = [...new Set(errors)][0]; if (e && !why) why = e; else if (e) why += ` (error: ${e})`; out.push({ say: c.say, ok: !why, why }); }
+      for (const c of checks) { let why = ''; errors = []; try { await load({}); let part = []; for (const s of [...c.steps, null]) { if (s && s[0] !== 'reload') { part.push(s.map(x => { const v = work(x); return v === null ? x : '=' + v.toFixed(4); })); continue; } if (part.length) why = await run(act, part); part = []; if (why || !s) break; await load(JSON.parse(await run(() => window.__store))); } } catch (e) { why = e.message; if (/hangs/.test(why)) { out.push({ say: c.say, ok: false, why }); break; } } const e = [...new Set(errors)][0]; if (e && !why) why = e; else if (e) why += ` (error: ${e})`; out.push({ say: c.say, ok: !why, why }); }
       for (const c of checks.slice(out.length - 2)) out.push({ say: c.say, ok: false, why: 'not reached: the page hangs' }); return out;
     },
     /** A picture of the page after some steps. */
