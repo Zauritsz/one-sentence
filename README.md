@@ -20,7 +20,7 @@ Needs Node 22 or newer, Chrome, Edge or Chromium, and a model on an OpenAI-compa
 node server.mjs
 ```
 
-Open http://localhost:8790. Another model address: `LLM=http://127.0.0.1:11434`, another model: `MODEL=name`.
+Open http://localhost:8790. Another model address: `LLM=http://localhost:11434`, another model: `MODEL=name`.
 
 ## Good to know
 
@@ -28,7 +28,7 @@ Open http://localhost:8790. Another model address: `LLM=http://127.0.0.1:11434`,
 - A misunderstanding ends up in the app and in its checks. For calculations, read "How it calculates" on the screen: the formula is there in plain words.
 - "All checks passed" means those checks passed. Look for yourself before you rely on an app, above all with money.
 - Made apps are locked in: no internet, no files, no other apps. What you enter in them stays in `apps/` on this computer.
-- Only this computer can open the program. `LISTEN=127.0.0.1,<address>` adds an address. There is no password, so anyone who can reach that address can use it.
+- Only this computer can open the program. `LISTEN=localhost,<address>` adds an address. There is no password, so anyone who can reach that address can use it.
 - Suited to lists, calculators, trackers, timers and forms. Not to anything that needs live data, accounts or several users.
 
 ## Tests
